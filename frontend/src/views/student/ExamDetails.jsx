@@ -14,12 +14,11 @@ import {
 import Grid from '@mui/material/Grid';
 import Link from '@mui/material/Link';
 import Paper from '@mui/material/Paper';
-import { uniqueId } from 'lodash';
 import * as React from 'react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { useGetQuestionsQuery } from 'src/slices/examApiSlice';
+import { useGetExamsQuery, useGetQuestionsQuery } from 'src/slices/examApiSlice';
 
 function Copyright(props) {
   return (
@@ -39,26 +38,39 @@ const DescriptionAndInstructions = () => {
 
   const { examId } = useParams();
   const { data: questions, isLoading } = useGetQuestionsQuery(examId); // Fetch questions using examId
-  // const { data: questions, isLoading } = useGetQuestionsQuery({ examId });
+  const { data: exams } = useGetExamsQuery(); // Fetch exam data for schedule validation
+  const exam = exams?.find((e) => e.examId === examId);
 
-  // fech exam data from backend
-  // pass testUnique id on start button
-  const testId = uniqueId();
+  // Pass a unique test id on start button. Stable across re-renders so that a
+  // refresh of the test page keeps the same attempt id.
+  const testId = useMemo(
+    () =>
+      typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    []
+  );
   // accetp
   const [certify, setCertify] = useState(false);
   const handleCertifyChange = () => {
     setCertify(!certify);
   };
   const handleTest = () => {
-    // Check if the test date is valid here
-    const isValid = true; // Replace with your date validation logic
+    // Check that the current time is within the exam's live window
+    const now = Date.now();
+    const liveDate = exam?.liveDate ? new Date(exam.liveDate).getTime() : null;
+    const deadDate = exam?.deadDate ? new Date(exam.deadDate).getTime() : null;
+    const isValid =
+      liveDate !== null && deadDate !== null ? now >= liveDate && now <= deadDate : true;
     console.log('Test link');
     if (isValid) {
       // Replace 'examid' and 'TestId' with the actual values
       navigate(`/exam/${examId}/${testId}`);
     } else {
       // Display an error message or handle invalid date
-      toast.error('Test date is not valid.');
+      toast.error(
+        now < liveDate ? 'Test date is not valid: the test has not started yet.' : 'Test date is not valid: the test has expired.'
+      );
     }
   };
 

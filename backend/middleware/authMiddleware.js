@@ -15,7 +15,6 @@ const protect = asyncHandler(async (req, res, next) => {
       // this user will contain full bj including password we dont want to send it so we
       // remove it using -passowrd
       req.user = await User.findById(decoded.userId).select("-password");
-      next();
     } catch (error) {
       res.status(401);
       throw new Error("Not Authorized , Invalid Token ");
@@ -25,6 +24,49 @@ const protect = asyncHandler(async (req, res, next) => {
     res.status(401);
     throw new Error("Not Authorized , no Token ");
   }
+
+  if (!req.user) {
+    res.status(401);
+    throw new Error("Not Authorized , User not found ");
+  }
+
+  // Pending accounts cannot use the system until a teacher approves them.
+  // Blocked accounts are locked out even with a still-valid cookie.
+  if (req.user.status === "pending") {
+    res.cookie("jwt", "", {
+      httpOnly: true,
+      secure: true,
+      sameSite: "None",
+      expires: new Date(0),
+    });
+    res.status(403);
+    throw new Error("Not Authorized , Account pending approval ");
+  }
+  if (req.user.status === "blocked") {
+    res.cookie("jwt", "", {
+      httpOnly: true,
+      secure: true,
+      sameSite: "None",
+      expires: new Date(0),
+    });
+    res.status(403);
+    throw new Error("Not Authorized , Account blocked ");
+  }
+
+  next();
 });
 
-export { protect };
+// Restricts a protected route to teacher accounts only.
+const requireTeacher = asyncHandler(async (req, res, next) => {
+  if (!req.user) {
+    res.status(401);
+    throw new Error("Not Authorized , no Token ");
+  }
+  if (req.user.role !== "teacher") {
+    res.status(403);
+    throw new Error("Not Authorized , Teacher only ");
+  }
+  next();
+});
+
+export { protect, requireTeacher };

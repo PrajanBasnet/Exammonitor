@@ -141,14 +141,71 @@ const AuthRegister = ({ formik, title, subtitle, subtext }) => {
             onChange={handleChange}
             onBlur={handleBlur}
             error={!!(touched.role && errors.role)}
-            // value={userRole}
-            // onChange={onRoleChange} // Call the callback function on change
-            // inputProps={{ 'aria-label': 'Without label' }}
-            //   size="small"
           >
             <MenuItem value="student">Student</MenuItem>
             <MenuItem value="teacher">Teacher</MenuItem>
           </Select>
+          {values.role === 'student' && (
+            <>
+              <Typography
+                variant="subtitle1"
+                fontWeight={600}
+                component="label"
+                htmlFor="studentId"
+                mb="5px"
+                mt="10px"
+              >
+                Student ID
+              </Typography>
+              <CustomTextField
+                id="studentId"
+                name="studentId"
+                variant="outlined"
+                placeholder="Enter Your Student ID"
+                value={values.studentId}
+                onChange={handleChange}
+                onBlur={handleBlur}
+                error={touched.studentId && errors.studentId ? true : false}
+                helperText={touched.studentId && errors.studentId ? errors.studentId : null}
+                required
+                fullWidth
+              />
+              <Typography variant="caption" color="textSecondary">
+                Your account will be pending teacher approval before you can log in.
+              </Typography>
+            </>
+          )}
+          {values.role === 'teacher' && (
+            <>
+              <Typography
+                variant="subtitle1"
+                fontWeight={600}
+                component="label"
+                htmlFor="teacherCode"
+                mb="5px"
+                mt="10px"
+              >
+                Teacher Signup Code
+              </Typography>
+              <CustomTextField
+                id="teacherCode"
+                name="teacherCode"
+                type="password"
+                variant="outlined"
+                placeholder="Enter the teacher signup code"
+                value={values.teacherCode}
+                onChange={handleChange}
+                onBlur={handleBlur}
+                error={touched.teacherCode && errors.teacherCode ? true : false}
+                helperText={touched.teacherCode && errors.teacherCode ? errors.teacherCode : null}
+                required
+                fullWidth
+              />
+              <Typography variant="caption" color="textSecondary">
+                Ask your administrator for the teacher signup code.
+              </Typography>
+            </>
+          )}
         </Stack>
         <Button
           // size="small"

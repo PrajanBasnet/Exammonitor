@@ -31,11 +31,14 @@ const DeleteIcon = ({ examId }) => {
 
   const handleDelete = async (e) => {
     e.stopPropagation();
-    console.log(examId);
-    await deleteExam(examId);
-    toast.success('Exam deleted successfully');
-    setOpen(false);
-    window.location.reload();
+    try {
+      await deleteExam(examId).unwrap();
+      toast.success('Exam deleted successfully');
+      setOpen(false);
+      window.location.reload();
+    } catch (error) {
+      toast.error(error?.data?.message || 'Failed to delete exam. Please try again.');
+    }
   };
 
   return (

@@ -1,5 +1,6 @@
 import express from "express";
 import dotenv from "dotenv";
+import asyncHandler from "express-async-handler";
 import { errorHandler, notFound } from "./middleware/errorMiddleware.js";
 import connectDB from "./config/db.js";
 import cookieParser from "cookie-parser";
@@ -7,11 +8,13 @@ import examRoutes from "./routes/examRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
 import codingRoutes from "./routes/codingRoutes.js";
 import resultRoutes from "./routes/resultRoutes.js";
-import { exec } from "child_process";
+import { execFile } from "child_process";
+import { promisify } from "util";
 import fs from "fs";
-import { writeFileSync } from "fs";
+import os from "os";
 import path from "path";
 import cors from "cors";
+import { protect } from "./middleware/authMiddleware.js";
 dotenv.config({ path: "./backend/.env" });
 connectDB();
 const app = express();
@@ -34,44 +37,130 @@ app.use(
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
-app.post("/run-python", (req, res) => {
-  const { code } = req.body; // Get Python code from request body
-  writeFileSync("script.py", code); // Write code to script.py file
+const execFileAsync = promisify(execFile);
 
-  exec("python script.py", (error, stdout, stderr) => {
-    if (error) {
-      res.send(`Error is: ${stderr}`); // Send error message if any
-    } else {
-      res.send(stdout); // Send output of the Python script
+// Limits that keep untrusted student code execution safe enough for a shared
+// server: size-capped input, hard timeout, truncated output, isolated temp dir.
+const MAX_CODE_LENGTH = 100 * 1024; // 100 KB of source code
+const EXEC_TIMEOUT_MS = 5000; // kill runaway processes after 5s
+const MAX_OUTPUT_BYTES = 64 * 1024; // truncate output at 64 KB
+const EXEC_MAX_BUFFER = 1024 * 1024; // 1 MB internal buffer before aborting
+
+const truncateOutput = (text) => {
+  const str = text == null ? "" : String(text);
+  return str.length > MAX_OUTPUT_BYTES ? str.slice(0, MAX_OUTPUT_BYTES) + "\n...output truncated" : str;
+};
+
+// Runs arbitrary code in a per-request temp directory using execFile (no shell),
+// then always removes the directory. Keeps the plain-text response contract the
+// Coder UI expects so no frontend changes are required.
+const runStudentCode = async (res, runArgs, cwd) => {
+  try {
+    const { stdout, stderr } = await execFileAsync(runArgs[0], runArgs.slice(1), {
+      cwd,
+      timeout: EXEC_TIMEOUT_MS,
+      maxBuffer: EXEC_MAX_BUFFER,
+    });
+
+    const output = truncateOutput(stdout);
+    if (stderr) {
+      res.send(truncateOutput(stderr));
+      return;
     }
-  });
-});
-
-app.post("/run-javascript", (req, res) => {
-  const { code } = req.body; // Get JavaScript code from request body
-  writeFileSync("script.js", code); // Write code to script.js file
-
-  exec("node script.js", (error, stdout, stderr) => {
-    if (error) {
-      res.send(`Error: ${stderr}`); // Send error message if any
-    } else {
-      res.send(stdout); // Send output of the JavaScript code
+    res.send(output);
+  } catch (error) {
+    if (error.killed) {
+      res.send("Error: execution timed out (5 second limit).");
+      return;
     }
-  });
-});
+    const message =
+      (error.stderr && truncateOutput(error.stderr)) ||
+      (error.stdout && truncateOutput(error.stdout)) ||
+      error.message ||
+      "Execution failed.";
+    res.send(`Error: ${message}`);
+  }
+};
 
-app.post("/run-java", (req, res) => {
-  const { code } = req.body; // Get Java code from request body
-  writeFileSync("Main.java", code); // Write code to Main.java file
-
-  exec("javac Main.java && java Main", (error, stdout, stderr) => {
-    if (error) {
-      res.send(`Error: ${stderr}`); // Send error message if any
-    } else {
-      res.send(stdout); // Send output of the Java program
+// All three executors require an authenticated user (students taking an exam),
+// which also blocks anonymous callers from using the server as a free sandbox.
+app.post(
+  "/run-python",
+  protect,
+  asyncHandler(async (req, res) => {
+    const { code } = req.body || {};
+    if (typeof code !== "string" || code.trim().length === 0) {
+      res.status(400).send("Error: no code provided.");
+      return;
     }
-  });
-});
+    if (code.length > MAX_CODE_LENGTH) {
+      res.status(400).send(`Error: code exceeds the ${MAX_CODE_LENGTH} character limit.`);
+      return;
+    }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "proctor-py-"));
+    try {
+      const filePath = path.join(dir, "script.py");
+      fs.writeFileSync(filePath, code);
+      await runStudentCode(res, ["python", filePath], dir);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  })
+);
+
+app.post(
+  "/run-javascript",
+  protect,
+  asyncHandler(async (req, res) => {
+    const { code } = req.body || {};
+    if (typeof code !== "string" || code.trim().length === 0) {
+      res.status(400).send("Error: no code provided.");
+      return;
+    }
+    if (code.length > MAX_CODE_LENGTH) {
+      res.status(400).send(`Error: code exceeds the ${MAX_CODE_LENGTH} character limit.`);
+      return;
+    }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "proctor-js-"));
+    try {
+      const filePath = path.join(dir, "script.js");
+      fs.writeFileSync(filePath, code);
+      await runStudentCode(res, ["node", filePath], dir);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  })
+);
+
+app.post(
+  "/run-java",
+  protect,
+  asyncHandler(async (req, res) => {
+    const { code } = req.body || {};
+    if (typeof code !== "string" || code.trim().length === 0) {
+      res.status(400).send("Error: no code provided.");
+      return;
+    }
+    if (code.length > MAX_CODE_LENGTH) {
+      res.status(400).send(`Error: code exceeds the ${MAX_CODE_LENGTH} character limit.`);
+      return;
+    }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "proctor-java-"));
+    try {
+      const filePath = path.join(dir, "Main.java");
+      fs.writeFileSync(filePath, code);
+      try {
+        await execFileAsync("javac", [filePath], { cwd: dir, timeout: EXEC_TIMEOUT_MS });
+      } catch (compileError) {
+        res.send(`Error: ${truncateOutput(compileError.stderr || compileError.message)}`);
+        return;
+      }
+      await runStudentCode(res, ["java", "Main"], dir);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  })
+);
 
 // Routes
 app.use("/api/users", userRoutes);

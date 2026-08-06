@@ -25,6 +25,16 @@ const userValidationSchema = yup.object({
     .required('Confirm Password is required')
     .oneOf([yup.ref('password'), null], 'Password must match'),
   role: yup.string().oneOf(['student', 'teacher'], 'Invalid role').required('Role is required'),
+  studentId: yup.string().when('role', {
+    is: 'student',
+    then: (schema) => schema.required('Student ID is required'),
+    otherwise: (schema) => schema.notRequired(),
+  }),
+  teacherCode: yup.string().when('role', {
+    is: 'teacher',
+    then: (schema) => schema.required('Teacher signup code is required'),
+    otherwise: (schema) => schema.notRequired(),
+  }),
 });
 const initialUserValues = {
   name: '',
@@ -32,6 +42,8 @@ const initialUserValues = {
   password: '',
   confirm_password: '',
   role: 'student',
+  studentId: '',
+  teacherCode: '',
 };
 
 const Register = () => {
@@ -60,15 +72,27 @@ const Register = () => {
     e.preventDefault();
   };
 
-  const handleSubmit = async ({ name, email, password, confirm_password, role }) => {
+  const handleSubmit = async ({ name, email, password, confirm_password, role, studentId, teacherCode }) => {
     if (password !== confirm_password) {
       toast.error('Passwords do not match');
     } else {
       try {
-        const res = await register({ name, email, password, role }).unwrap();
-        dispatch(setCredentials({ ...res }));
+        const payload =
+          role === 'teacher'
+            ? { name, email, password, role, teacherCode }
+            : { name, email, password, role, studentId };
+        const res = await register(payload).unwrap();
         formik.resetForm();
 
+        // Pending student accounts get no session token; direct them to log in
+        // once a teacher approves them.
+        if (res.status === 'pending') {
+          toast.success('Registration submitted. Your account is pending teacher approval.');
+          navigate('/auth/login');
+          return;
+        }
+
+        dispatch(setCredentials({ ...res }));
         navigate('/auth/login');
       } catch (err) {
         toast.error(err?.data?.message || err.error);

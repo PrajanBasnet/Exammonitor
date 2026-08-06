@@ -34,6 +34,28 @@ const enrichResult = (result, examMap, possibleMarksMap) => {
   };
 };
 
+// Gather one student's coding submissions from the shared coding-question
+// documents (each holds a submittedAnswers array for every student).
+const collectStudentSubmissions = (codingQuestions, userId) => {
+  const userIdStr = userId?.toString?.() || userId;
+
+  return codingQuestions.flatMap((q) =>
+    (q.submittedAnswers || [])
+      .filter((sub) => {
+        if (!sub || !sub.userId) return false;
+        const subUserId = sub.userId._id || sub.userId;
+        return subUserId.toString() === userIdStr;
+      })
+      .map((sub) => ({
+        question: q.question,
+        code: sub.code,
+        language: sub.language,
+        status: sub.status,
+        executionTime: sub.executionTime,
+      }))
+  );
+};
+
 // @desc    Save exam result
 // @route   POST /api/results
 // @access  Private
@@ -68,16 +90,28 @@ const saveResult = asyncHandler(async (req, res) => {
   const percentage =
     totalQuestions > 0 ? (correctAnswers / totalQuestions) * 100 : 0;
 
-  const result = await Result.create({
-    examId,
-    userId: req.user._id,
-    answers: new Map(Object.entries(answers)),
-    totalMarks,
-    percentage,
-    showToStudent: false, // Default to false, teacher can change this
-  });
+  // Idempotent save: one result per (exam, user). Re-submissions (finish
+  // early, timer expiry, auto-submit, last question) update the existing
+  // document instead of creating duplicate result rows.
+  let result = await Result.findOne({ examId, userId: req.user._id });
 
-  res.status(201).json({
+  if (result) {
+    result.answers = new Map(Object.entries(answers));
+    result.totalMarks = totalMarks;
+    result.percentage = percentage;
+    await result.save();
+  } else {
+    result = await Result.create({
+      examId,
+      userId: req.user._id,
+      answers: new Map(Object.entries(answers)),
+      totalMarks,
+      percentage,
+      showToStudent: false, // Default to false, teacher can change this
+    });
+  }
+
+  res.status(200).json({
     success: true,
     data: result,
   });
@@ -100,31 +134,13 @@ const getResultsByExamId = asyncHandler(async (req, res) => {
   ]);
 
   // Get coding questions and submissions
-  const codingQuestions = await CodingQuestion.find({ examId }).populate(
-    "submittedAnswer"
-  );
+  const codingQuestions = await CodingQuestion.find({ examId });
 
   // Combine MCQ and coding results
-  const combinedResults = results.map((result) => {
-    const studentCodingSubmissions = codingQuestions
-      .filter(
-        (q) =>
-          q.submittedAnswer &&
-          q.submittedAnswer.userId?.toString() === result.userId._id.toString()
-      )
-      .map((q) => ({
-        question: q.question,
-        code: q.submittedAnswer.code,
-        language: q.submittedAnswer.language,
-        status: q.submittedAnswer.status,
-        executionTime: q.submittedAnswer.executionTime,
-      }));
-
-    return {
-      ...enrichResult(result, examMap, possibleMarksMap),
-      codingSubmissions: studentCodingSubmissions,
-    };
-  });
+  const combinedResults = results.map((result) => ({
+    ...enrichResult(result, examMap, possibleMarksMap),
+    codingSubmissions: collectStudentSubmissions(codingQuestions, result.userId._id),
+  }));
 
   res.status(200).json({
     success: true,
@@ -153,17 +169,12 @@ const getUserResults = asyncHandler(async (req, res) => {
     results.map(async (result) => {
       const codingQuestions = await CodingQuestion.find({
         examId: result.examId,
-        "submittedAnswer.userId": req.user._id,
-      }).select("question submittedAnswer");
+        "submittedAnswers.userId": req.user._id,
+      }).select("question submittedAnswers");
 
       return {
         ...enrichResult(result, examMap, possibleMarksMap),
-        codingSubmissions: codingQuestions.map((q) => ({
-          question: q.question,
-          code: q.submittedAnswer.code,
-          language: q.submittedAnswer.language,
-          status: q.submittedAnswer.status,
-        })),
+        codingSubmissions: collectStudentSubmissions(codingQuestions, req.user._id),
       };
     })
   );
@@ -215,31 +226,13 @@ const getAllResults = asyncHandler(async (req, res) => {
   ]);
 
   // Get coding questions and submissions
-  const codingQuestions = await CodingQuestion.find().populate(
-    "submittedAnswer"
-  );
+  const codingQuestions = await CodingQuestion.find();
 
   // Combine MCQ and coding results
-  const combinedResults = results.map((result) => {
-    const studentCodingSubmissions = codingQuestions
-      .filter(
-        (q) =>
-          q.submittedAnswer &&
-          q.submittedAnswer.userId?.toString() === result.userId._id.toString()
-      )
-      .map((q) => ({
-        question: q.question,
-        code: q.submittedAnswer.code,
-        language: q.submittedAnswer.language,
-        status: q.submittedAnswer.status,
-        executionTime: q.submittedAnswer.executionTime,
-      }));
-
-    return {
-      ...enrichResult(result, examMap, possibleMarksMap),
-      codingSubmissions: studentCodingSubmissions,
-    };
-  });
+  const combinedResults = results.map((result) => ({
+    ...enrichResult(result, examMap, possibleMarksMap),
+    codingSubmissions: collectStudentSubmissions(codingQuestions, result.userId._id),
+  }));
 
   res.status(200).json({
     success: true,

@@ -5,6 +5,10 @@
       "destination": "https://ai-proctored-system.onrender.com/api/:path*"
     },
     {
+      "source": "/run-:lang",
+      "destination": "https://ai-proctored-system.onrender.com/run-:lang"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

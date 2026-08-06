@@ -13,12 +13,16 @@ const imgUrl =
   'https://images.unsplash.com/photo-1555949963-aa79dcee981c?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MjB8fGNvbXB1dGVyJTIwc2NpZW5jZXxlbnwwfHwwfHx8MA%3D%3D&w=1000&q=80';
 
 export default function ExamCard({ exam }) {
-  const { examName, duration, totalQuestions, examId, liveDate, deadDate } = exam;
+  const { examName, duration, totalQuestions, examId } = exam;
   const { userInfo } = useSelector((state) => state.auth);
   const isTeacher = userInfo?.role === 'teacher';
 
   const navigate = useNavigate();
-  const isExamActive = true;
+  const now = Date.now();
+  const isExamActive =
+    exam.liveDate && exam.deadDate
+      ? now >= new Date(exam.liveDate).getTime() && now <= new Date(exam.deadDate).getTime()
+      : true;
 
   const handleCardClick = () => {
     if (isTeacher) {
@@ -26,6 +30,10 @@ export default function ExamCard({ exam }) {
     }
     if (isExamActive && !isTeacher) {
       navigate(`/exam/${examId}`);
+    }
+    if (!isExamActive && !isTeacher) {
+      const notStarted = now < new Date(exam.liveDate).getTime();
+      toast.error(notStarted ? 'This test has not started yet.' : 'This test has expired.');
     }
   };
 

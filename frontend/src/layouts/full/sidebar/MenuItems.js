@@ -61,6 +61,12 @@ const Menuitems = [
     icon: IconUserPlus,
     href: '/exam-log',
   },
+  {
+    id: uniqueId(),
+    title: 'Student Approvals',
+    icon: IconMoodHappy,
+    href: '/student-approvals',
+  },
   // {
   //   id: uniqueId(),
   //   title: 'Exam  Sale comp',

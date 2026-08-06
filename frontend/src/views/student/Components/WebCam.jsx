@@ -1,5 +1,9 @@
-import React, { useRef, useState, useEffect } from 'react';
-import * as tf from '@tensorflow/tfjs';
+import React, { useRef, useEffect } from 'react';
+// Register the tfjs backends coco-ssd needs (webgl for inference, cpu for its
+// post-processing step). coco-ssd itself only imports tfjs-core/converter and
+// registers no backend, so without these the model fails to load.
+import '@tensorflow/tfjs-backend-cpu';
+import '@tensorflow/tfjs-backend-webgl';
 import * as cocossd from '@tensorflow-models/coco-ssd';
 import Webcam from 'react-webcam';
 import { drawRect } from './utilities';
@@ -9,18 +13,16 @@ import { UploadClient } from '@uploadcare/upload-client';
 
 const client = new UploadClient({ publicKey: 'e69ab6e5db6d4a41760b' });
 
-export default function Home({ cheatingLog, updateCheatingLog }) {
+// Minimum time between two recorded violations of the same type.
+const DETECTION_THROTTLE_MS = 3000;
+
+export default function Home({ updateCheatingLog }) {
   const webcamRef = useRef(null);
   const canvasRef = useRef(null);
-  const [lastDetectionTime, setLastDetectionTime] = useState({});
-  const [screenshots, setScreenshots] = useState([]);
-
-  // Initialize screenshots array when component mounts
-  useEffect(() => {
-    if (cheatingLog && cheatingLog.screenshots) {
-      setScreenshots(cheatingLog.screenshots);
-    }
-  }, [cheatingLog]);
+  const detectionIntervalRef = useRef(null);
+  // Tracks the last time each violation type was recorded. Lives in a ref so
+  // the long-lived detection interval never reads stale render-time state.
+  const lastDetectionTimeRef = useRef({});
 
   const captureScreenshotAndUpload = async (type) => {
     const video = webcamRef.current?.video;
@@ -47,18 +49,11 @@ export default function Home({ cheatingLog, updateCheatingLog }) {
 
     try {
       const result = await client.uploadFile(file);
-      console.log('✅ Uploaded to Uploadcare:', result.cdnUrl);
-      
-      const screenshot = {
+      return {
         url: result.cdnUrl,
         type: type,
-        detectedAt: new Date()
+        detectedAt: new Date(),
       };
-
-      // Update local screenshots state
-      setScreenshots(prev => [...prev, screenshot]);
-      
-      return screenshot;
     } catch (error) {
       console.error('❌ Upload failed:', error);
       return null;
@@ -67,42 +62,45 @@ export default function Home({ cheatingLog, updateCheatingLog }) {
 
   const handleDetection = async (type) => {
     const now = Date.now();
-    const lastTime = lastDetectionTime[type] || 0;
+    const lastTime = lastDetectionTimeRef.current[type] || 0;
 
-    if (now - lastTime >= 3000) {
-      setLastDetectionTime((prev) => ({ ...prev, [type]: now }));
+    if (now - lastTime < DETECTION_THROTTLE_MS) return;
+    lastDetectionTimeRef.current = { ...lastDetectionTimeRef.current, [type]: now };
 
-      // Capture and upload screenshot
-      const screenshot = await captureScreenshotAndUpload(type);
-      
+    // Capture the evidence frame before mutating the shared log.
+    const screenshot = await captureScreenshotAndUpload(type);
+
+    // Functional update: always increments from the latest log value, so
+    // concurrent detections of different types cannot overwrite each other's
+    // counters and previous screenshots are preserved.
+    updateCheatingLog((prevLog) => {
+      const updatedLog = {
+        ...prevLog,
+        [`${type}Count`]: (Number(prevLog?.[`${type}Count`]) || 0) + 1,
+      };
+
       if (screenshot) {
-        // Update cheating log with new count and screenshot
-        const updatedLog = {
-          ...cheatingLog,
-          [`${type}Count`]: (cheatingLog[`${type}Count`] || 0) + 1,
-          screenshots: [...(cheatingLog.screenshots || []), screenshot]
-        };
-
-        console.log('Updating cheating log with:', updatedLog);
-        updateCheatingLog(updatedLog);
+        updatedLog.screenshots = [...(prevLog?.screenshots || []), screenshot];
       }
 
-      switch (type) {
-        case 'noFace':
-          swal('Face Not Visible', 'Warning Recorded', 'warning');
-          break;
-        case 'multipleFace':
-          swal('Multiple Faces Detected', 'Warning Recorded', 'warning');
-          break;
-        case 'cellPhone':
-          swal('Cell Phone Detected', 'Warning Recorded', 'warning');
-          break;
-        case 'prohibitedObject':
-          swal('Prohibited Object Detected', 'Warning Recorded', 'warning');
-          break;
-        default:
-          break;
-      }
+      return updatedLog;
+    });
+
+    switch (type) {
+      case 'noFace':
+        swal('Face Not Visible', 'Warning Recorded', 'warning');
+        break;
+      case 'multipleFace':
+        swal('Multiple Faces Detected', 'Warning Recorded', 'warning');
+        break;
+      case 'cellPhone':
+        swal('Cell Phone Detected', 'Warning Recorded', 'warning');
+        break;
+      case 'prohibitedObject':
+        swal('Prohibited Object Detected', 'Warning Recorded', 'warning');
+        break;
+      default:
+        break;
     }
   };
 
@@ -110,7 +108,7 @@ export default function Home({ cheatingLog, updateCheatingLog }) {
     try {
       const net = await cocossd.load();
       console.log('AI model loaded.');
-      setInterval(() => detect(net), 1000);
+      detectionIntervalRef.current = setInterval(() => detect(net), 1000);
     } catch (error) {
       console.error('Error loading model:', error);
       swal('Error', 'Failed to load AI model. Please refresh the page.', 'error');
@@ -125,21 +123,26 @@ export default function Home({ cheatingLog, updateCheatingLog }) {
 
       webcamRef.current.video.width = videoWidth;
       webcamRef.current.video.height = videoHeight;
-      canvasRef.current.width = videoWidth;
-      canvasRef.current.height = videoHeight;
+
+      const canvas = canvasRef.current;
+      if (canvas) {
+        canvas.width = videoWidth;
+        canvas.height = videoHeight;
+      }
 
       try {
         const obj = await net.detect(video);
-        const ctx = canvasRef.current.getContext('2d');
-        ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
-        drawRect(obj, ctx);
+        const ctx = canvas?.getContext('2d');
+        if (ctx && canvas) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          drawRect(obj, ctx);
+        }
 
         let person_count = 0;
         let faceDetected = false;
 
         obj.forEach((element) => {
           const detectedClass = element.class;
-          console.log('Detected:', detectedClass);
 
           if (detectedClass === 'cell phone') handleDetection('cellPhone');
           if (detectedClass === 'book' || detectedClass === 'laptop')
@@ -160,6 +163,15 @@ export default function Home({ cheatingLog, updateCheatingLog }) {
 
   useEffect(() => {
     runCoco();
+
+    // Clear the interval on unmount so detection stops when the exam page is
+    // left and no work continues in the background (memory/CPU leak).
+    return () => {
+      if (detectionIntervalRef.current) {
+        clearInterval(detectionIntervalRef.current);
+        detectionIntervalRef.current = null;
+      }
+    };
   }, []);
 
   return (

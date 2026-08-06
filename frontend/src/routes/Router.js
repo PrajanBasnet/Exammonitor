@@ -37,6 +37,7 @@ const ChangePassword = Loadable(lazy(() => import('../views/account/ChangePasswo
 const CreateExamPage = Loadable(lazy(() => import('./../views/teacher/CreateExamPage')));
 const ExamLogPage = Loadable(lazy(() => import('./../views/teacher/ExamLogPage')));
 const AddQuestions = Loadable(lazy(() => import('./../views/teacher/AddQuestions')));
+const StudentApprovals = Loadable(lazy(() => import('./../views/teacher/StudentApprovals')));
 const PrivateRoute = Loadable(lazy(() => import('src/views/authentication/PrivateRoute')));
 const TeacherRoute = Loadable(lazy(() => import('src/views/authentication/TeacherRoute')));
 
@@ -59,6 +60,7 @@ const Router = createBrowserRouter(
             <Route path="/create-exam" exact={true} element={<CreateExamPage />} />
             <Route path="/add-questions" exact={true} element={<AddQuestions />} />
             <Route path="/exam-log" exact={true} element={<ExamLogPage />} />
+            <Route path="/student-approvals" exact={true} element={<StudentApprovals />} />
           </Route>
         </Route>
         <Route path="/" element={<ExamLayout />}>

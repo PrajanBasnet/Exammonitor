@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Box, Grid, CircularProgress, Typography } from '@mui/material';
 import PageContainer from 'src/components/container/PageContainer';
@@ -15,6 +15,7 @@ import { useSelector } from 'react-redux';
 import { toast } from 'react-toastify';
 import { useCheatingLog } from 'src/context/CheatingLogContext';
 import useTabSwitchDetection from 'src/hooks/useTabSwitchDetection';
+import axiosInstance from '../../axios';
 import swal from 'sweetalert';
 
 // Configurable limit: the exam is auto-submitted after this many tab/window switches.
@@ -22,7 +23,6 @@ const TAB_SWITCH_LIMIT = 3;
 
 const TestPage = () => {
   const { examId, testId } = useParams();
-  const [selectedExam, setSelectedExam] = useState(null);
   const [examDurationInSeconds, setExamDurationInSeconds] = useState(0);
   const { data: userExamdata, isLoading: isExamsLoading } = useGetExamsQuery();
   const { userInfo } = useSelector((state) => state.auth);
@@ -30,25 +30,61 @@ const TestPage = () => {
   const [saveCheatingLogMutation] = useSaveCheatingLogMutation();
   const [saveTabSwitchEventMutation] = useSaveTabSwitchEventMutation();
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isMcqCompleted, setIsMcqCompleted] = useState(false);
   const autoSubmittedRef = useRef(false);
+  // Guards the MCQ result POST so it is only ever sent once per attempt.
+  const answersSubmittedRef = useRef(false);
+  const didResetLogRef = useRef(false);
+
+  const [questions, setQuestions] = useState([]);
+  const { data, isLoading } = useGetQuestionsQuery(examId);
+
+  const storageKey = `proctor_answers_${testId}`;
+
+  // Restore an in-progress attempt after a page refresh.
+  const loadPersistedAttempt = () => {
+    try {
+      const raw = sessionStorage.getItem(storageKey);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  };
+  const persistedAttempt = useRef(loadPersistedAttempt()).current;
+
+  const [answers, setAnswers] = useState(() => new Map(persistedAttempt?.answers || []));
+  const [currentQuestion, setCurrentQuestion] = useState(
+    () => persistedAttempt?.currentQuestion || 0,
+  );
+
+  // Persist answers/position so a refresh mid-exam does not lose progress.
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(
+        storageKey,
+        JSON.stringify({ answers: Array.from(answers.entries()), currentQuestion }),
+      );
+    } catch {
+      /* sessionStorage unavailable - progress will not survive a refresh */
+    }
+  }, [storageKey, answers, currentQuestion]);
+
+  const clearPersistedAttempt = () => {
+    try {
+      sessionStorage.removeItem(storageKey);
+    } catch {
+      /* ignore */
+    }
+  };
 
   useEffect(() => {
     if (userExamdata) {
       const exam = userExamdata.find((exam) => exam.examId === examId);
       if (exam) {
-        setSelectedExam(exam);
-        // Convert duration from minutes to seconds
+        // exam.duration is stored in minutes and consumed as minutes.
         setExamDurationInSeconds(exam.duration);
-        console.log('Exam duration (minutes):', exam.duration);
       }
     }
   }, [userExamdata, examId]);
-
-  const [questions, setQuestions] = useState([]);
-  const { data, isLoading } = useGetQuestionsQuery(examId);
-  const [score, setScore] = useState(0);
-  const navigate = useNavigate();
 
   useEffect(() => {
     if (data) {
@@ -56,20 +92,67 @@ const TestPage = () => {
     }
   }, [data]);
 
-  const handleMcqCompletion = () => {
-    setIsMcqCompleted(true);
-    // Reset cheating log for coding exam
-    resetCheatingLog(examId);
-    navigate(`/exam/${examId}/codedetails`);
+  // Start this attempt's proctoring log from zero on first mount so violation
+  // counts from a previous exam do not leak into the new attempt.
+  useEffect(() => {
+    if (!didResetLogRef.current) {
+      didResetLogRef.current = true;
+      resetCheatingLog(examId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const navigate = useNavigate();
+
+  const answeredSet = useMemo(() => new Set(answers.keys()), [answers]);
+
+  const submitMcqAnswers = async () => {
+    if (answersSubmittedRef.current) return true;
+    // Set the guard before awaiting so duplicate in-flight requests are prevented.
+    answersSubmittedRef.current = true;
+    try {
+      const answersObject = Object.fromEntries(answers);
+      await axiosInstance.post(
+        '/api/users/results',
+        { examId, answers: answersObject },
+        { withCredentials: true },
+      );
+      return true;
+    } catch (error) {
+      answersSubmittedRef.current = false; // allow a retry on failure
+      console.error('Error saving answers:', error);
+      toast.error(
+        error?.response?.data?.message || 'Failed to save your answers. Please try again.',
+      );
+      return false;
+    }
   };
 
-  const handleTestSubmission = async () => {
-    if (isSubmitting) return; // Prevent multiple submissions
+  // Finish the MCQ phase: persist answers exactly once, then move to the
+  // coding phase. Used by the Finish button, timer expiry and the last question.
+  const handleFinishMcq = async () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      const saved = await submitMcqAnswers();
+      if (!saved) return;
+      clearPersistedAttempt();
+      navigate(`/exam/${examId}/codedetails`);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
+  // Full exam submission triggered by the tab-switch auto-submit limit.
+  const handleTestSubmission = async () => {
+    if (isSubmitting) return;
     try {
       setIsSubmitting(true);
 
-      // Make sure we have the latest user info in the log
+      // Make sure MCQ answers (if any) are persisted before finalizing.
+      const saved = await submitMcqAnswers();
+      if (!saved) return;
+
       const updatedLog = {
         ...cheatingLog,
         username: userInfo.name,
@@ -86,12 +169,8 @@ const TestPage = () => {
         autoSubmitted: autoSubmittedRef.current,
       };
 
-      console.log('Submitting cheating log:', updatedLog);
-
-      // Save the cheating log
-      const result = await saveCheatingLogMutation(updatedLog).unwrap();
-      console.log('Cheating log saved:', result);
-
+      await saveCheatingLogMutation(updatedLog).unwrap();
+      clearPersistedAttempt();
       toast.success('Test submitted successfully!');
       navigate('/Success');
     } catch (error) {
@@ -102,6 +181,22 @@ const TestPage = () => {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleAnswerSelect = (questionId, optionId) => {
+    setAnswers((prev) => {
+      const next = new Map(prev);
+      next.set(questionId, optionId);
+      return next;
+    });
+  };
+
+  const handleNext = () => {
+    setCurrentQuestion((prev) => Math.min(prev + 1, questions.length - 1));
+  };
+
+  const handleSelectQuestion = (index) => {
+    setCurrentQuestion(index);
   };
 
   // Called on every recorded tab/window switch event.
@@ -158,10 +253,6 @@ const TestPage = () => {
     onLimitExceeded: handleLimitExceeded,
   });
 
-  const saveUserTestScore = () => {
-    setScore(score + 1);
-  };
-
   if (isExamsLoading) {
     return (
       <Box display="flex" justifyContent="center" alignItems="center" minHeight="100vh">
@@ -189,9 +280,12 @@ const TestPage = () => {
                   <CircularProgress />
                 ) : data && data.length > 0 ? (
                   <MultipleChoiceQuestion
-                    submitTest={isMcqCompleted ? handleTestSubmission : handleMcqCompletion}
                     questions={data}
-                    saveUserTestScore={saveUserTestScore}
+                    currentQuestion={currentQuestion}
+                    answers={answers}
+                    onSelect={handleAnswerSelect}
+                    onNext={handleNext}
+                    onComplete={handleFinishMcq}
                   />
                 ) : (
                   <Typography>No questions available for this exam.</Typography>
@@ -216,7 +310,11 @@ const TestPage = () => {
                   >
                     <NumberOfQuestions
                       questionLength={questions.length}
-                      submitTest={isMcqCompleted ? handleTestSubmission : handleMcqCompletion}
+                      questions={questions}
+                      answeredSet={answeredSet}
+                      currentQuestion={currentQuestion}
+                      onSelectQuestion={handleSelectQuestion}
+                      submitTest={handleFinishMcq}
                       examDurationInSeconds={examDurationInSeconds}
                     />
                   </Box>
@@ -233,7 +331,7 @@ const TestPage = () => {
                     alignItems="start"
                     justifyContent="center"
                   >
-                    <WebCam cheatingLog={cheatingLog} updateCheatingLog={updateCheatingLog} />
+                    <WebCam updateCheatingLog={updateCheatingLog} />
                   </Box>
                 </BlankCard>
               </Grid>

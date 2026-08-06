@@ -27,20 +27,27 @@ export const CheatingLogProvider = ({ children }) => {
     }
   }, [userInfo]);
 
-  const updateCheatingLog = (newLog) => {
+  const updateCheatingLog = (updater) => {
     setCheatingLog((prev) => {
-      // Ensure all count fields are numbers and have default values
+      // Accept either a partial log object or a functional updater so that
+      // callers (e.g. the webcam detector) can increment from the latest value
+      // and never clobber concurrent updates from a stale closure.
+      const newLog = typeof updater === 'function' ? updater(prev) : updater;
+
+      // Ensure all count fields are numbers and have default values, and that
+      // screenshots/tab events accumulate instead of being dropped.
       const updatedLog = {
         ...prev,
         ...newLog,
-        noFaceCount: Number(newLog.noFaceCount || prev.noFaceCount || 0),
-        multipleFaceCount: Number(newLog.multipleFaceCount || prev.multipleFaceCount || 0),
-        cellPhoneCount: Number(newLog.cellPhoneCount || prev.cellPhoneCount || 0),
+        noFaceCount: Number(newLog.noFaceCount ?? prev.noFaceCount ?? 0),
+        multipleFaceCount: Number(newLog.multipleFaceCount ?? prev.multipleFaceCount ?? 0),
+        cellPhoneCount: Number(newLog.cellPhoneCount ?? prev.cellPhoneCount ?? 0),
         prohibitedObjectCount: Number(
-          newLog.prohibitedObjectCount || prev.prohibitedObjectCount || 0,
+          newLog.prohibitedObjectCount ?? prev.prohibitedObjectCount ?? 0,
         ),
         tabSwitchCount: Number(newLog.tabSwitchCount ?? prev.tabSwitchCount ?? 0),
         tabSwitchEvents: newLog.tabSwitchEvents ?? prev.tabSwitchEvents ?? [],
+        screenshots: newLog.screenshots ?? prev.screenshots ?? [],
       };
       console.log('Updated cheating log:', updatedLog); // Debug log
       return updatedLog;
@@ -55,6 +62,7 @@ export const CheatingLogProvider = ({ children }) => {
       prohibitedObjectCount: 0,
       tabSwitchCount: 0,
       tabSwitchEvents: [],
+      screenshots: [],
       examId: examId,
       username: userInfo?.name || '',
       email: userInfo?.email || '',

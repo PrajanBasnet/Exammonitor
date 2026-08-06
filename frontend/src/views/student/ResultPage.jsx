@@ -162,7 +162,18 @@ const ResultPage = () => {
                       </TableCell>
                       <TableCell>
                         <Box display="flex" alignItems="center" gap={1}>
-                          <CheckCircle color="success" fontSize="small" />
+                          {result.codingSubmissions?.length > 0 ? (
+                            <>
+                              <CheckCircle color="success" fontSize="small" />
+                              <IconButton onClick={() => handleViewCode(result)}>
+                                <Code />
+                              </IconButton>
+                            </>
+                          ) : (
+                            <Typography variant="body2" color="textSecondary">
+                              No submission
+                            </Typography>
+                          )}
                         </Box>
                       </TableCell>
                       <TableCell>
@@ -171,13 +182,6 @@ const ResultPage = () => {
                         </Typography>
                       </TableCell>
                       <TableCell>{new Date(result.createdAt).toLocaleDateString()}</TableCell>
-                      <TableCell>
-                        {result.codingSubmissions?.length > 0 && (
-                          <IconButton onClick={() => handleViewCode(result)}>
-                            <Code />
-                          </IconButton>
-                        )}
-                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

@@ -6,7 +6,7 @@ import {
   getCodingQuestion,
   getCodingQuestionsByExamId,
 } from "../controllers/codingController.js";
-import { protect } from "../middleware/authMiddleware.js";
+import { protect, requireTeacher } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
@@ -18,8 +18,8 @@ router.post("/submit", submitCodingAnswer);
 router.get("/questions/exam/:examId", getCodingQuestionsByExamId);
 
 // Teacher routes
-router.post("/question", createCodingQuestion);
-router.get("/questions", getCodingQuestions);
+router.post("/question", requireTeacher, createCodingQuestion);
+router.get("/questions", requireTeacher, getCodingQuestions);
 router.get("/questions/:id", getCodingQuestion);
 
 export default router;

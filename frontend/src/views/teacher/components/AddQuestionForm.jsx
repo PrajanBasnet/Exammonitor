@@ -66,10 +66,16 @@ const AddQuestionForm = () => {
   };
 
   const handleSubmitQuestions = () => {
+    if (questions.length === 0) {
+      swal('', 'No questions added yet. Please add at least one question.', 'error');
+      return;
+    }
+    const submittedCount = questions.length;
     setQuestions([]);
     setNewQuestion('');
     setNewOptions(['', '', '', '']);
     setCorrectOptions([false, false, false, false]);
+    toast.success(`${submittedCount} question(s) submitted successfully!`);
   };
 
   return (

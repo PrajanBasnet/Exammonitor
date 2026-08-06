@@ -22,6 +22,16 @@ const authUser = asyncHandler(async (req, res) => {
   const user = await User.findOne({ email });
 
   if (user && (await user.matchPassword(password))) {
+    // Pending / blocked accounts cannot sign in.
+    if (user.status === "pending") {
+      res.status(403);
+      throw new Error("Your account is pending teacher approval.");
+    }
+    if (user.status === "blocked") {
+      res.status(403);
+      throw new Error("Your account has been blocked.");
+    }
+
     // Track the last successful login.
     user.lastLogin = new Date();
     await user.save();
@@ -39,7 +49,14 @@ const authUser = asyncHandler(async (req, res) => {
 });
 
 const registerUser = asyncHandler(async (req, res) => {
-  const { name, email, password, role, studentId } = req.body;
+  const { name, email, password, role, studentId, teacherCode } = req.body;
+
+  // Never trust a client-supplied role silently: only student/teacher are
+  // valid, and the "teacher" path additionally requires the signup code.
+  if (role !== "student" && role !== "teacher") {
+    res.status(400);
+    throw new Error("Invalid role");
+  }
 
   const userExist = await User.findOne({ email });
 
@@ -48,20 +65,60 @@ const registerUser = asyncHandler(async (req, res) => {
     throw new Error("User Already Exists");
   }
 
-  const user = await User.create({
+  if (role === "teacher") {
+    if (!process.env.TEACHER_SIGNUP_KEY) {
+      res.status(500);
+      throw new Error("Teacher signup is not configured.");
+    }
+    if (!teacherCode || teacherCode !== process.env.TEACHER_SIGNUP_KEY) {
+      res.status(400);
+      throw new Error("Invalid teacher signup code.");
+    }
+
+    const teacher = await User.create({
+      name,
+      email,
+      password,
+      role: "teacher",
+      studentId: "",
+      status: "active",
+    });
+
+    if (teacher) {
+      generateToken(res, teacher._id);
+      res.status(201).json({
+        ...publicUserFields(teacher),
+        message: "Teacher account created successfully.",
+      });
+    } else {
+      res.status(400);
+      throw new Error("Invalid User Data");
+    }
+    return;
+  }
+
+  // Student registration requires a student ID and starts as "pending" until a
+  // teacher approves the account. No token is issued for pending accounts.
+  const normalizedStudentId =
+    typeof studentId === "string" ? studentId.trim() : "";
+  if (!normalizedStudentId) {
+    res.status(400);
+    throw new Error("Student ID is required for student registration.");
+  }
+
+  const student = await User.create({
     name,
     email,
     password,
-    role,
-    studentId: studentId || "",
+    role: "student",
+    studentId: normalizedStudentId,
+    status: "pending",
   });
 
-  if (user) {
-    generateToken(res, user._id);
-
+  if (student) {
     res.status(201).json({
-      ...publicUserFields(user),
-      message: "User Successfully created with role: " + user.role,
+      ...publicUserFields(student),
+      message: "Registration submitted. Your account is pending teacher approval.",
     });
   } else {
     res.status(400);
@@ -155,10 +212,61 @@ const updateUserProfile = asyncHandler(async (req, res) => {
   res.status(200).json(publicUserFields(updatedUser));
 });
 
+// @desc    List students awaiting teacher approval
+// @route   GET /api/users/students/pending
+// @access  Private (Teacher)
+const getPendingStudents = asyncHandler(async (req, res) => {
+  const students = await User.find({ role: "student", status: "pending" }).select(
+    "-password"
+  );
+  res.status(200).json(students.map(publicUserFields));
+});
+
+// @desc    Approve a pending student account
+// @route   PUT /api/users/students/:id/approve
+// @access  Private (Teacher)
+const approveStudent = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.params.id);
+  if (!user) {
+    res.status(404);
+    throw new Error("User Not Found");
+  }
+  if (user.role !== "student") {
+    res.status(400);
+    throw new Error("Only student accounts can be approved here.");
+  }
+
+  user.status = "active";
+  await user.save();
+  res.status(200).json({ ...publicUserFields(user), message: "Student approved." });
+});
+
+// @desc    Block a student account
+// @route   PUT /api/users/students/:id/block
+// @access  Private (Teacher)
+const blockStudent = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.params.id);
+  if (!user) {
+    res.status(404);
+    throw new Error("User Not Found");
+  }
+  if (user.role !== "student") {
+    res.status(400);
+    throw new Error("Only student accounts can be blocked here.");
+  }
+
+  user.status = "blocked";
+  await user.save();
+  res.status(200).json({ ...publicUserFields(user), message: "Student blocked." });
+});
+
 export {
   authUser,
   registerUser,
   logoutUser,
   getUserProfile,
   updateUserProfile,
+  getPendingStudents,
+  approveStudent,
+  blockStudent,
 };

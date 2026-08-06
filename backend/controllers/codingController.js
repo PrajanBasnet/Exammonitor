@@ -1,6 +1,17 @@
 import CodingQuestion from "../models/codingQuestionModel.js";
 import asyncHandler from "express-async-handler";
 
+// Strip every submission except the requesting user's from a question doc.
+// Prevents a student from ever receiving another student's code.
+const sanitizeForStudent = (question, userId) => {
+  const sanitized = question.toObject();
+  const userIdStr = userId?.toString?.() || userId;
+  sanitized.submittedAnswers = (sanitized.submittedAnswers || []).filter(
+    (sub) => sub.userId && sub.userId.toString() === userIdStr
+  );
+  return sanitized;
+};
+
 // @desc    Submit a coding answer
 // @route   POST /api/coding/submit
 // @access  Private (Student)
@@ -19,20 +30,26 @@ const submitCodingAnswer = asyncHandler(async (req, res) => {
     throw new Error("Question not found");
   }
 
-  // Update the question with the submitted answer
-  question.submittedAnswer = {
+  // Upsert this student's submission so they can never overwrite another
+  // student's code.
+  question.submittedAnswers = question.submittedAnswers.filter(
+    (sub) => sub.userId && sub.userId.toString() !== req.user._id.toString()
+  );
+  question.submittedAnswers.push({
+    userId: req.user._id,
     code,
     language,
     status: "pending", // Initial status
     executionTime: 0, // Will be updated after execution
-  };
+  });
 
   // Save the updated question
-  const updatedQuestion = await question.save();
+  await question.save();
 
+  // Never return other students' submissions in the response.
   res.status(200).json({
     success: true,
-    data: updatedQuestion,
+    data: sanitizeForStudent(question, req.user._id),
   });
 });
 
@@ -97,7 +114,7 @@ const createCodingQuestion = asyncHandler(async (req, res) => {
 // @access  Private
 const getCodingQuestions = asyncHandler(async (req, res) => {
   const questions = await CodingQuestion.find()
-    .select("-submittedAnswer") // Don't send other submissions
+    .select("-submittedAnswers") // Don't send other submissions
     .populate("teacher", "name email");
 
   res.status(200).json({
@@ -123,7 +140,7 @@ const getCodingQuestion = asyncHandler(async (req, res) => {
 
   res.status(200).json({
     success: true,
-    data: question,
+    data: sanitizeForStudent(question, req.user._id),
   });
 });
 
@@ -152,7 +169,7 @@ const getCodingQuestionsByExamId = asyncHandler(async (req, res) => {
 
     res.status(200).json({
       success: true,
-      data: question,
+      data: sanitizeForStudent(question, req.user._id),
     });
   } catch (error) {
     console.error("Error fetching coding question:", error);

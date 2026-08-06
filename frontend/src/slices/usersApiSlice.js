@@ -49,6 +49,25 @@ export const userApiSlice = apiSlice.injectEndpoints({
       }),
       invalidatesTags: ['User'],
     }),
+    // Teacher-only student approval endpoints
+    getPendingStudents: builder.query({
+      query: () => ({
+        url: `${USERS_URL}/students/pending`,
+        method: 'GET',
+      }),
+    }),
+    approveStudent: builder.mutation({
+      query: (id) => ({
+        url: `${USERS_URL}/students/${id}/approve`,
+        method: 'PUT',
+      }),
+    }),
+    blockStudent: builder.mutation({
+      query: (id) => ({
+        url: `${USERS_URL}/students/${id}/block`,
+        method: 'PUT',
+      }),
+    }),
   }),
 });
 
@@ -61,4 +80,7 @@ export const {
   useRegisterMutation,
   useGetProfileQuery,
   useUpdateUserMutation,
+  useGetPendingStudentsQuery,
+  useApproveStudentMutation,
+  useBlockStudentMutation,
 } = userApiSlice;

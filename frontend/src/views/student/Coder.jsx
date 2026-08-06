@@ -147,11 +147,11 @@ export default function Coder() {
           console.log('Cheating log saved successfully:', logResult);
 
           toast.success('Test submitted successfully!');
-          navigate('/success');
+          navigate('/Success');
         } catch (cheatingLogError) {
           console.error('Error saving cheating log:', cheatingLogError);
           toast.error('Test submitted but failed to save monitoring logs');
-          navigate('/success');
+          navigate('/Success');
         }
       } else {
         console.error('Submission failed:', response.data);

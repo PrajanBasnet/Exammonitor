@@ -21,8 +21,20 @@ export const cheatingLogApiSlice = apiSlice.injectEndpoints({
         body: data,
       }),
     }),
+    // Record a single tab/window switch event (incremental save)
+    saveTabSwitchEvent: builder.mutation({
+      query: (data) => ({
+        url: `${CHEATING_LOGS_URL}/cheatingLogs/tab-switch`,
+        method: 'POST',
+        body: data,
+      }),
+    }),
   }),
 });
 
 // Export the generated hooks for each endpoint
-export const { useGetCheatingLogsQuery, useSaveCheatingLogMutation } = cheatingLogApiSlice;
+export const {
+  useGetCheatingLogsQuery,
+  useSaveCheatingLogMutation,
+  useSaveTabSwitchEventMutation,
+} = cheatingLogApiSlice;

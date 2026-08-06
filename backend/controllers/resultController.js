@@ -1,7 +1,38 @@
 import asyncHandler from "express-async-handler";
 import Result from "../models/resultModel.js";
+import Exam from "../models/examModel.js";
 import Question from "../models/quesModel.js";
 import CodingQuestion from "../models/codingQuestionModel.js";
+
+// Build a map of examId (UUID) -> exam document
+const buildExamMap = async () => {
+  const exams = await Exam.find();
+  return new Map(exams.map((exam) => [exam.examId, exam]));
+};
+
+// Build a map of examId -> total possible marks (sum of question marks)
+const buildPossibleMarksMap = async () => {
+  const questions = await Question.find();
+  const map = new Map();
+  for (const q of questions) {
+    map.set(q.examId, (map.get(q.examId) || 0) + (q.ansmarks || 1));
+  }
+  return map;
+};
+
+// Attach display-friendly fields to a result document
+const enrichResult = (result, examMap, possibleMarksMap) => {
+  const exam = examMap.get(result.examId);
+  const totalPossibleMarks = possibleMarksMap.get(result.examId) || 0;
+  const obtainedMarks = (result.totalMarks || 0) + (result.codingMarks || 0);
+
+  return {
+    ...result.toObject(),
+    examName: exam ? exam.examName : "Unknown Exam",
+    totalPossibleMarks,
+    obtainedMarks,
+  };
+};
 
 // @desc    Save exam result
 // @route   POST /api/results
@@ -63,6 +94,11 @@ const getResultsByExamId = asyncHandler(async (req, res) => {
     .populate("userId", "name email")
     .sort({ createdAt: -1 });
 
+  const [examMap, possibleMarksMap] = await Promise.all([
+    buildExamMap(),
+    buildPossibleMarksMap(),
+  ]);
+
   // Get coding questions and submissions
   const codingQuestions = await CodingQuestion.find({ examId }).populate(
     "submittedAnswer"
@@ -85,7 +121,7 @@ const getResultsByExamId = asyncHandler(async (req, res) => {
       }));
 
     return {
-      ...result.toObject(),
+      ...enrichResult(result, examMap, possibleMarksMap),
       codingSubmissions: studentCodingSubmissions,
     };
   });
@@ -107,6 +143,11 @@ const getUserResults = asyncHandler(async (req, res) => {
     createdAt: -1,
   });
 
+  const [examMap, possibleMarksMap] = await Promise.all([
+    buildExamMap(),
+    buildPossibleMarksMap(),
+  ]);
+
   // Get coding submissions for each exam
   const resultsWithCoding = await Promise.all(
     results.map(async (result) => {
@@ -116,7 +157,7 @@ const getUserResults = asyncHandler(async (req, res) => {
       }).select("question submittedAnswer");
 
       return {
-        ...result.toObject(),
+        ...enrichResult(result, examMap, possibleMarksMap),
         codingSubmissions: codingQuestions.map((q) => ({
           question: q.question,
           code: q.submittedAnswer.code,
@@ -168,6 +209,11 @@ const getAllResults = asyncHandler(async (req, res) => {
     .populate("userId", "name email")
     .sort({ createdAt: -1 });
 
+  const [examMap, possibleMarksMap] = await Promise.all([
+    buildExamMap(),
+    buildPossibleMarksMap(),
+  ]);
+
   // Get coding questions and submissions
   const codingQuestions = await CodingQuestion.find().populate(
     "submittedAnswer"
@@ -190,7 +236,7 @@ const getAllResults = asyncHandler(async (req, res) => {
       }));
 
     return {
-      ...result.toObject(),
+      ...enrichResult(result, examMap, possibleMarksMap),
       codingSubmissions: studentCodingSubmissions,
     };
   });

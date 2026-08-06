@@ -10,6 +10,8 @@ export const CheatingLogProvider = ({ children }) => {
     multipleFaceCount: 0,
     cellPhoneCount: 0,
     prohibitedObjectCount: 0,
+    tabSwitchCount: 0,
+    tabSwitchEvents: [],
     examId: '',
     username: userInfo?.name || '',
     email: userInfo?.email || '',
@@ -37,6 +39,8 @@ export const CheatingLogProvider = ({ children }) => {
         prohibitedObjectCount: Number(
           newLog.prohibitedObjectCount || prev.prohibitedObjectCount || 0,
         ),
+        tabSwitchCount: Number(newLog.tabSwitchCount ?? prev.tabSwitchCount ?? 0),
+        tabSwitchEvents: newLog.tabSwitchEvents ?? prev.tabSwitchEvents ?? [],
       };
       console.log('Updated cheating log:', updatedLog); // Debug log
       return updatedLog;
@@ -49,6 +53,8 @@ export const CheatingLogProvider = ({ children }) => {
       multipleFaceCount: 0,
       cellPhoneCount: 0,
       prohibitedObjectCount: 0,
+      tabSwitchCount: 0,
+      tabSwitchEvents: [],
       examId: examId,
       username: userInfo?.name || '',
       email: userInfo?.email || '',

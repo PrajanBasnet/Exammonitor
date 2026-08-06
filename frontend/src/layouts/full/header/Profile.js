@@ -10,17 +10,17 @@ import {
   ListItemIcon,
   ListItemText,
   Typography,
+  Divider,
 } from '@mui/material';
 
-import { IconListCheck, IconMail, IconUser } from '@tabler/icons-react';
-
-import ProfileImg from 'src/assets/images/profile/user-1.jpg';
+import { IconLock, IconUser, IconLogout } from '@tabler/icons-react';
 
 import { useSelector, useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 
 import { logout } from './../../../slices/authSlice';
 import { useLogoutMutation } from './../../../slices/usersApiSlice';
+import { getInitials } from '../../../views/account/utils';
 
 const Profile = () => {
   const [anchorEl2, setAnchorEl2] = useState(null);
@@ -43,15 +43,19 @@ const Profile = () => {
       await logoutApiCall().unwrap();
       dispatch(logout());
       navigate('/auth/login');
-    } catch (err) {}
+    } catch (err) {
+      // Even if the API call fails, clear local state so the user can log out.
+      dispatch(logout());
+      navigate('/auth/login');
+    }
   };
   return (
     <Box>
       <IconButton
         size="large"
-        aria-label="show 11 new notifications"
+        aria-label="open account menu"
         color="inherit"
-        aria-controls="msgs-menu"
+        aria-controls="profile-menu"
         aria-haspopup="true"
         sx={{
           ...(typeof anchorEl2 === 'object' && {
@@ -61,19 +65,23 @@ const Profile = () => {
         onClick={handleClick2}
       >
         <Avatar
-          src={ProfileImg}
-          alt={ProfileImg}
+          src={userInfo?.profilePic || undefined}
+          alt={userInfo?.name}
           sx={{
             width: 35,
             height: 35,
+            bgcolor: 'primary.main',
+            fontSize: 15,
           }}
-        />
+        >
+          {getInitials(userInfo?.name)}
+        </Avatar>
       </IconButton>
       {/* ------------------------------------------- */}
-      {/* Message Dropdown */}
+      {/* Profile Dropdown */}
       {/* ------------------------------------------- */}
       <Menu
-        id="msgs-menu"
+        id="profile-menu"
         anchorEl={anchorEl2}
         keepMounted
         open={Boolean(anchorEl2)}
@@ -82,30 +90,39 @@ const Profile = () => {
         transformOrigin={{ horizontal: 'right', vertical: 'top' }}
         sx={{
           '& .MuiMenu-paper': {
-            width: '200px',
+            width: '220px',
           },
         }}
       >
-        <MenuItem component={Link} to="/user/profile">
+        <Box px={2} py={1.5}>
+          <Typography variant="subtitle1" fontWeight={600} noWrap>
+            {userInfo?.name}
+          </Typography>
+          <Typography variant="body2" color="text.secondary" noWrap>
+            {userInfo?.email}
+          </Typography>
+        </Box>
+        <Divider />
+        <MenuItem component={Link} to="/user/account" onClick={handleClose2}>
           <ListItemIcon>
             <IconUser width={20} />
           </ListItemIcon>
-          <ListItemText>My Profile</ListItemText>
-        </MenuItem>
-        <MenuItem component={Link} to="/user/account">
-          <ListItemIcon>
-            <IconMail width={20} />
-          </ListItemIcon>
           <ListItemText>My Account</ListItemText>
         </MenuItem>
-        <MenuItem>
-          <ListItemIcon component={Link} to="/user/tasks">
-            <IconListCheck width={20} />
+        <MenuItem component={Link} to="/user/change-password" onClick={handleClose2}>
+          <ListItemIcon>
+            <IconLock width={20} />
           </ListItemIcon>
-          <ListItemText>My Tasks</ListItemText>
+          <ListItemText>Change Password</ListItemText>
         </MenuItem>
         <Box mt={1} py={1} px={2}>
-          <Button variant="outlined" color="primary" onClick={logoutHandler} fullWidth>
+          <Button
+            variant="outlined"
+            color="primary"
+            onClick={logoutHandler}
+            fullWidth
+            startIcon={<IconLogout width={18} />}
+          >
             Logout
           </Button>
         </Box>

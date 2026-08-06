@@ -28,7 +28,10 @@ const Coder = Loadable(lazy(() => import('../views/student/Coder')));
 const Error = Loadable(lazy(() => import('../views/authentication/Error')));
 const Register = Loadable(lazy(() => import('../views/authentication/Register')));
 const Login = Loadable(lazy(() => import('../views/authentication/Login')));
-const UserAccount = Loadable(lazy(() => import('../views/authentication/UserAccount')));
+
+// Account Routes
+const MyAccount = Loadable(lazy(() => import('../views/account/MyAccount')));
+const ChangePassword = Loadable(lazy(() => import('../views/account/ChangePassword')));
 
 // Teacher Routes
 const CreateExamPage = Loadable(lazy(() => import('./../views/teacher/CreateExamPage')));
@@ -65,9 +68,12 @@ const Router = createBrowserRouter(
           <Route path="exam/:examId/code" exact={true} element={<Coder />} />
         </Route>
       </Route>
-      {/* User layout */}
-      <Route path="/user" element={<FullLayout />}>
-        <Route path="account" exact={true} element={<UserAccount />} />
+      {/* User account routes (protected) */}
+      <Route path="/user" element={<PrivateRoute />}>
+        <Route path="" element={<FullLayout />}>
+          <Route path="account" exact={true} element={<MyAccount />} />
+          <Route path="change-password" exact={true} element={<ChangePassword />} />
+        </Route>
       </Route>
 
       {/* Authentication layout */}

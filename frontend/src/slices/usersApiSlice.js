@@ -32,12 +32,22 @@ export const userApiSlice = apiSlice.injectEndpoints({
         method: 'POST',
       }),
     }),
+    // Get the logged-in user's profile
+    getProfile: builder.query({
+      query: () => ({
+        url: `${USERS_URL}/profile`,
+        method: 'GET',
+      }),
+      providesTags: ['User'],
+    }),
+    // Update the logged-in user's profile (name / password only)
     updateUser: builder.mutation({
       query: (data) => ({
         url: `${USERS_URL}/profile`,
         method: 'PUT',
         body: data,
       }),
+      invalidatesTags: ['User'],
     }),
   }),
 });
@@ -45,5 +55,10 @@ export const userApiSlice = apiSlice.injectEndpoints({
 // it specify convention to export them
 // like for mutation we have to add use + name + Mutation
 // like for query we have to add use + name + query
-export const { useLoginMutation, useLogoutMutation, useRegisterMutation, useUpdateUserMutation } =
-  userApiSlice;
+export const {
+  useLoginMutation,
+  useLogoutMutation,
+  useRegisterMutation,
+  useGetProfileQuery,
+  useUpdateUserMutation,
+} = userApiSlice;

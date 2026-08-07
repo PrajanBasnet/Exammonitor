@@ -3,7 +3,7 @@ import User from "./../models/userModel.js";
 import Result from "./../models/resultModel.js";
 import generateToken from "../utils/generateToken.js";
 
-// Shared shape for a safe public user object (no password).
+// Shared shape for a safe public user object (no password, no raw descriptor).
 const publicUserFields = (user) => ({
   _id: user._id,
   name: user.name,
@@ -11,11 +11,23 @@ const publicUserFields = (user) => ({
   role: user.role,
   studentId: user.studentId || "",
   profilePic: user.profilePic || "",
+  facePhotoUrl: user.facePhotoUrl || "",
+  hasFaceData: Array.isArray(user.faceDescriptor) && user.faceDescriptor.length > 0,
   status: user.status || "active",
   createdAt: user.createdAt,
   updatedAt: user.updatedAt,
   lastLogin: user.lastLogin || null,
 });
+
+// Accepts a face-api.js FaceRecognitionNet descriptor (128 floats) sent from
+// the browser during registration. Empty/invalid input is silently dropped so
+// enrollment stays optional and a broken capture can never break signup.
+const normalizeFaceDescriptor = (value) => {
+  if (!Array.isArray(value) || value.length === 0) return [];
+  return value
+    .filter((n) => typeof n === "number" && Number.isFinite(n))
+    .slice(0, 128);
+};
 
 const authUser = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
@@ -106,12 +118,19 @@ const registerUser = asyncHandler(async (req, res) => {
     throw new Error("Student ID is required for student registration.");
   }
 
+  // Optional face enrollment used to verify the exam taker's identity.
+  const faceDescriptor = normalizeFaceDescriptor(req.body.faceDescriptor);
+  const facePhotoUrl =
+    typeof req.body.facePhotoUrl === "string" ? req.body.facePhotoUrl.trim() : "";
+
   const student = await User.create({
     name,
     email,
     password,
     role: "student",
     studentId: normalizedStudentId,
+    faceDescriptor,
+    facePhotoUrl,
     status: "pending",
   });
 
@@ -151,6 +170,9 @@ const getUserProfile = asyncHandler(async (req, res) => {
 
   res.status(200).json({
     ...publicUserFields(user),
+    // The raw descriptor is only returned to the owner (this route is
+    // protected by the JWT) so the browser can verify the live face.
+    faceDescriptor: Array.isArray(user.faceDescriptor) ? user.faceDescriptor : [],
     stats: {
       totalExamsAttempted,
       examsCompleted,

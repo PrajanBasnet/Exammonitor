@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Avatar,
   Box,
   Button,
   CircularProgress,
@@ -9,6 +10,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import Paper from '@mui/material/Paper';
@@ -60,6 +62,7 @@ const StudentApprovals = () => {
             <Table>
               <TableHead>
                 <TableRow>
+                  <TableCell>Enrolled Face</TableCell>
                   <TableCell>Name</TableCell>
                   <TableCell>Email</TableCell>
                   <TableCell>Student ID</TableCell>
@@ -70,6 +73,21 @@ const StudentApprovals = () => {
               <TableBody>
                 {students.map((student) => (
                   <TableRow key={student._id}>
+                    <TableCell>
+                      {student.facePhotoUrl ? (
+                        <Tooltip title="Enrolled selfie">
+                          <Avatar
+                            src={student.facePhotoUrl}
+                            variant="rounded"
+                            sx={{ width: 48, height: 48 }}
+                          />
+                        </Tooltip>
+                      ) : (
+                        <Typography variant="caption" color="textSecondary">
+                          No face
+                        </Typography>
+                      )}
+                    </TableCell>
                     <TableCell>{student.name}</TableCell>
                     <TableCell>{student.email}</TableCell>
                     <TableCell>{student.studentId}</TableCell>

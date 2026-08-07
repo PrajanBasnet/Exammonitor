@@ -3,8 +3,9 @@ import { Box, Typography, Button, Select, MenuItem } from '@mui/material';
 
 import CustomTextField from '../../../components/forms/theme-elements/CustomTextField';
 import { Stack } from '@mui/system';
+import SelfieEnrollment from '../SelfieEnrollment';
 
-const AuthRegister = ({ formik, title, subtitle, subtext }) => {
+const AuthRegister = ({ formik, title, subtitle, subtext, faceEnrollment, onEnrollmentChange }) => {
   const { values, errors, touched, handleBlur, handleChange, handleSubmit } = formik;
   return (
     <>
@@ -173,6 +174,7 @@ const AuthRegister = ({ formik, title, subtitle, subtext }) => {
               <Typography variant="caption" color="textSecondary">
                 Your account will be pending teacher approval before you can log in.
               </Typography>
+              <SelfieEnrollment value={faceEnrollment} onChange={onEnrollmentChange} />
             </>
           )}
           {values.role === 'teacher' && (

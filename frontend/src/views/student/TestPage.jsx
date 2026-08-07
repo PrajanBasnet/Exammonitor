@@ -7,6 +7,7 @@ import MultipleChoiceQuestion from './Components/MultipleChoiceQuestion';
 import NumberOfQuestions from './Components/NumberOfQuestions';
 import WebCam from './Components/WebCam';
 import { useGetExamsQuery, useGetQuestionsQuery } from '../../slices/examApiSlice';
+import { useGetProfileQuery } from 'src/slices/usersApiSlice';
 import {
   useSaveCheatingLogMutation,
   useSaveTabSwitchEventMutation,
@@ -25,6 +26,8 @@ const TestPage = () => {
   const { examId, testId } = useParams();
   const [examDurationInSeconds, setExamDurationInSeconds] = useState(0);
   const { data: userExamdata, isLoading: isExamsLoading } = useGetExamsQuery();
+  // Enrolled face descriptor used to verify the person sitting the exam.
+  const { data: profileData } = useGetProfileQuery();
   const { userInfo } = useSelector((state) => state.auth);
   const { cheatingLog, updateCheatingLog, resetCheatingLog } = useCheatingLog();
   const [saveCheatingLogMutation] = useSaveCheatingLogMutation();
@@ -163,6 +166,7 @@ const TestPage = () => {
         multipleFaceCount: parseInt(cheatingLog.multipleFaceCount) || 0,
         cellPhoneCount: parseInt(cheatingLog.cellPhoneCount) || 0,
         prohibitedObjectCount: parseInt(cheatingLog.prohibitedObjectCount) || 0,
+        faceMismatchCount: parseInt(cheatingLog.faceMismatchCount) || 0,
         tabSwitchCount: parseInt(cheatingLog.tabSwitchCount) || 0,
         tabSwitchEvents: cheatingLog.tabSwitchEvents || [],
         tabSwitchLimit: TAB_SWITCH_LIMIT,
@@ -331,7 +335,10 @@ const TestPage = () => {
                     alignItems="start"
                     justifyContent="center"
                   >
-                    <WebCam updateCheatingLog={updateCheatingLog} />
+                    <WebCam
+                      updateCheatingLog={updateCheatingLog}
+                      enrolledDescriptor={profileData?.faceDescriptor}
+                    />
                   </Box>
                 </BlankCard>
               </Grid>

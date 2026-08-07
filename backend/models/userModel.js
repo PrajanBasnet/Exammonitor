@@ -29,6 +29,16 @@ const userSchema = mongoose.Schema(
       type: String,
       default: "",
     },
+    // Face recognition enrollment: URL of the enrolled selfie and the 128-dim
+    // FaceRecognitionNet descriptor used to verify the exam taker's identity.
+    facePhotoUrl: {
+      type: String,
+      default: "",
+    },
+    faceDescriptor: {
+      type: [Number],
+      default: [],
+    },
     lastLogin: {
       type: Date,
       default: null,

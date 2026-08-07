@@ -10,6 +10,7 @@ export const CheatingLogProvider = ({ children }) => {
     multipleFaceCount: 0,
     cellPhoneCount: 0,
     prohibitedObjectCount: 0,
+    faceMismatchCount: 0,
     tabSwitchCount: 0,
     tabSwitchEvents: [],
     examId: '',
@@ -45,6 +46,7 @@ export const CheatingLogProvider = ({ children }) => {
         prohibitedObjectCount: Number(
           newLog.prohibitedObjectCount ?? prev.prohibitedObjectCount ?? 0,
         ),
+        faceMismatchCount: Number(newLog.faceMismatchCount ?? prev.faceMismatchCount ?? 0),
         tabSwitchCount: Number(newLog.tabSwitchCount ?? prev.tabSwitchCount ?? 0),
         tabSwitchEvents: newLog.tabSwitchEvents ?? prev.tabSwitchEvents ?? [],
         screenshots: newLog.screenshots ?? prev.screenshots ?? [],
@@ -60,6 +62,7 @@ export const CheatingLogProvider = ({ children }) => {
       multipleFaceCount: 0,
       cellPhoneCount: 0,
       prohibitedObjectCount: 0,
+      faceMismatchCount: 0,
       tabSwitchCount: 0,
       tabSwitchEvents: [],
       screenshots: [],

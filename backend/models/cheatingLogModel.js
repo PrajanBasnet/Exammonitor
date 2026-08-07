@@ -11,6 +11,8 @@ const cheatingLogSchema = new mongoose.Schema(
     multipleFaceCount: { type: Number, default: 0 },
     cellPhoneCount: { type: Number, default: 0 },
     prohibitedObjectCount: { type: Number, default: 0 },
+    // Live face does not match the enrolled face (possible impersonation).
+    faceMismatchCount: { type: Number, default: 0 },
 
     // Exam attempt identifier (generated when the student starts the test)
     testId: { type: String },
@@ -40,7 +42,7 @@ const cheatingLogSchema = new mongoose.Schema(
         url: { type: String, required: true },
         type: {
           type: String,
-          enum: ["noFace", "multipleFace", "cellPhone", "prohibitedObject"],
+          enum: ["noFace", "multipleFace", "cellPhone", "prohibitedObject", "faceMismatch"],
           required: true,
         },
         detectedAt: { type: Date, default: Date.now },

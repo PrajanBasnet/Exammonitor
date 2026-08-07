@@ -46,6 +46,7 @@ const violationFields = [
   { key: 'multipleFaceCount', label: 'Multiple Face' },
   { key: 'cellPhoneCount', label: 'Cell Phone' },
   { key: 'prohibitedObjectCount', label: 'Prohibited Object' },
+  { key: 'faceMismatchCount', label: 'Face Match' },
   { key: 'tabSwitchCount', label: 'Tab Switch' },
 ];
 
@@ -158,6 +159,7 @@ export default function CheatingTable() {
       multipleFaceCount: 0,
       cellPhoneCount: 0,
       prohibitedObjectCount: 0,
+      faceMismatchCount: 0,
       tabSwitchCount: 0,
       screenshots: 0,
     },
@@ -324,6 +326,7 @@ export default function CheatingTable() {
                 <TableCell sx={{ color: 'primary.contrastText', fontWeight: 700 }}>Multiple Face</TableCell>
                 <TableCell sx={{ color: 'primary.contrastText', fontWeight: 700 }}>Cell Phone</TableCell>
                 <TableCell sx={{ color: 'primary.contrastText', fontWeight: 700 }}>Prohibited Object</TableCell>
+                <TableCell sx={{ color: 'primary.contrastText', fontWeight: 700 }}>Face Match</TableCell>
                 <TableCell sx={{ color: 'primary.contrastText', fontWeight: 700 }}>Tab Switch</TableCell>
                 <TableCell sx={{ color: 'primary.contrastText', fontWeight: 700 }}>Screenshots</TableCell>
               </TableRow>
@@ -379,6 +382,14 @@ export default function CheatingTable() {
                         icon={getViolationIcon(log.prohibitedObjectCount)}
                         label={log.prohibitedObjectCount || 0}
                         color={getViolationColor(log.prohibitedObjectCount)}
+                        size="small"
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <Chip
+                        icon={getViolationIcon(log.faceMismatchCount)}
+                        label={log.faceMismatchCount || 0}
+                        color={getViolationColor(log.faceMismatchCount)}
                         size="small"
                       />
                     </TableCell>

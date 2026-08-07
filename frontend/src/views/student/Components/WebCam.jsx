@@ -5,6 +5,7 @@ import React, { useRef, useEffect } from 'react';
 import '@tensorflow/tfjs-backend-cpu';
 import '@tensorflow/tfjs-backend-webgl';
 import * as cocossd from '@tensorflow-models/coco-ssd';
+import * as faceapi from '@vladmandic/face-api';
 import Webcam from 'react-webcam';
 import { drawRect } from './utilities';
 import { Box, Card } from '@mui/material';
@@ -16,13 +17,24 @@ const client = new UploadClient({ publicKey: 'e69ab6e5db6d4a41760b' });
 // Minimum time between two recorded violations of the same type.
 const DETECTION_THROTTLE_MS = 3000;
 
-export default function Home({ updateCheatingLog }) {
+// Face verification model weights are served from the CRA public folder.
+const FACE_MODELS_URI = `${process.env.PUBLIC_URL || ''}/models`;
+
+// Maximum allowed euclidean distance between the enrolled face descriptor and
+// the live face descriptor. Above this the person is considered a mismatch.
+const FACE_MATCH_THRESHOLD = 0.6;
+
+export default function Home({ updateCheatingLog, enrolledDescriptor }) {
   const webcamRef = useRef(null);
   const canvasRef = useRef(null);
   const detectionIntervalRef = useRef(null);
   // Tracks the last time each violation type was recorded. Lives in a ref so
   // the long-lived detection interval never reads stale render-time state.
   const lastDetectionTimeRef = useRef({});
+  // Set once the face recognition models are ready (or failed to load).
+  const faceApiReadyRef = useRef(false);
+  // The enrolled 128-dim descriptor of the logged-in student, or null.
+  const enrolledDescriptorRef = useRef(null);
 
   const captureScreenshotAndUpload = async (type) => {
     const video = webcamRef.current?.video;
@@ -99,8 +111,57 @@ export default function Home({ updateCheatingLog }) {
       case 'prohibitedObject':
         swal('Prohibited Object Detected', 'Warning Recorded', 'warning');
         break;
+      case 'faceMismatch':
+        swal('Face Mismatch', 'Warning Recorded', 'warning');
+        break;
       default:
         break;
+    }
+  };
+
+  // Load the face detection / landmark / recognition models used to verify the
+  // live face against the student's enrolled descriptor. Failures are non-fatal:
+  // the exam still runs, only the face match check is skipped.
+  const runFaceApi = async () => {
+    try {
+      await faceapi.tf.setBackend('webgl');
+      await faceapi.tf.ready();
+      await Promise.all([
+        faceapi.nets.tinyFaceDetector.loadFromUri(FACE_MODELS_URI),
+        faceapi.nets.faceLandmark68Net.loadFromUri(FACE_MODELS_URI),
+        faceapi.nets.faceRecognitionNet.loadFromUri(FACE_MODELS_URI),
+      ]);
+      faceApiReadyRef.current = true;
+      console.log('Face verification models loaded.');
+    } catch (error) {
+      console.error('Error loading face verification models:', error);
+      faceApiReadyRef.current = false;
+    }
+  };
+
+  // Compare the live face to the enrolled descriptor. Only fires when a single
+  // face is in frame and the student actually has an enrolled descriptor.
+  const verifyFace = async (video) => {
+    if (!faceApiReadyRef.current) return;
+    const enrolled = enrolledDescriptorRef.current;
+    if (!enrolled) return;
+
+    let result;
+    try {
+      result = await faceapi
+        .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
+        .withFaceLandmarks()
+        .withFaceDescriptor();
+    } catch (error) {
+      console.error('Face verification error:', error);
+      return;
+    }
+
+    if (!result) return; // no face: already handled by the noFace check
+
+    const distance = faceapi.euclideanDistance(result.descriptor, Float32Array.from(enrolled));
+    if (distance > FACE_MATCH_THRESHOLD) {
+      handleDetection('faceMismatch');
     }
   };
 
@@ -155,14 +216,28 @@ export default function Home({ updateCheatingLog }) {
         });
 
         if (!faceDetected) handleDetection('noFace');
+
+        // Identity check against the enrolled face, independent of the
+        // object-detection pass above.
+        await verifyFace(video);
       } catch (error) {
         console.error('Error during detection:', error);
       }
     }
   };
 
+  // Keep the enrolled descriptor in a ref so the detection interval never reads
+  // a stale render-time value.
+  useEffect(() => {
+    enrolledDescriptorRef.current =
+      Array.isArray(enrolledDescriptor) && enrolledDescriptor.length > 0
+        ? enrolledDescriptor
+        : null;
+  }, [enrolledDescriptor]);
+
   useEffect(() => {
     runCoco();
+    runFaceApi();
 
     // Clear the interval on unmount so detection stops when the exam page is
     // left and no work continues in the background (memory/CPU leak).

@@ -59,6 +59,7 @@ const Register = () => {
   const navigate = useNavigate();
 
   const [register, { isLoading }] = useRegisterMutation();
+  const [faceEnrollment, setFaceEnrollment] = useState(null);
 
   const { userInfo } = useSelector((state) => state.auth);
 
@@ -80,9 +81,18 @@ const Register = () => {
         const payload =
           role === 'teacher'
             ? { name, email, password, role, teacherCode }
-            : { name, email, password, role, studentId };
+            : {
+                name,
+                email,
+                password,
+                role,
+                studentId,
+                faceDescriptor: faceEnrollment?.descriptor || [],
+                facePhotoUrl: faceEnrollment?.photoUrl || '',
+              };
         const res = await register(payload).unwrap();
         formik.resetForm();
+        setFaceEnrollment(null);
 
         // Pending student accounts get no session token; direct them to log in
         // once a teacher approves them.
@@ -147,6 +157,8 @@ const Register = () => {
               <AuthRegister
                 formik={formik}
                 onSubmit={handleSubmit}
+                faceEnrollment={faceEnrollment}
+                onEnrollmentChange={setFaceEnrollment}
                 subtext={
                   <Typography variant="subtitle1" textAlign="center" color="textSecondary" mb={1}>
                     CONDUCT SECURE ONLINE EXAMS NOW

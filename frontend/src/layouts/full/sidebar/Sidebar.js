@@ -65,7 +65,7 @@ const Sidebar = (props) => {
                   mr: 5,
                 }}
               >
-                AstraEval
+                Astra
               </Typography>
             </Box>
 
@@ -117,7 +117,7 @@ const Sidebar = (props) => {
             ml: 1,
           }}
         >
-          AstraEval
+          Astra
         </Typography>
       </Box>
       {/* ------------------------------------------- */}

@@ -138,7 +138,7 @@ const TeacherResultDashboard = () => {
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(18);
     doc.setFont('helvetica', 'bold');
-    doc.text('ProctoAI-MERN', 14, 12);
+    doc.text('Astra', 14, 12);
     doc.setFontSize(12);
     doc.setFont('helvetica', 'normal');
     doc.text('Exam Result Report', 14, 20);
@@ -177,7 +177,7 @@ const TeacherResultDashboard = () => {
     const finalY = doc.lastAutoTable.finalY + 24;
     doc.setFontSize(10);
     doc.setTextColor(100, 116, 139);
-    doc.text('This is a system-generated report from ProctoAI-MERN.', 14, finalY);
+    doc.text('This is a system-generated report from Astra.', 14, finalY);
     doc.line(14, finalY + 8, 70, finalY + 8);
     doc.text('Authorized Signature', 14, finalY + 13);
     doc.text(`Generated on: ${formatDate(new Date().toISOString())}`, 14, finalY + 22);
@@ -192,7 +192,7 @@ const TeacherResultDashboard = () => {
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(16);
     doc.setFont('helvetica', 'bold');
-    doc.text('ProctoAI-MERN - All Exam Results', 14, 10);
+    doc.text('Astra - All Exam Results', 14, 10);
     doc.setFontSize(11);
     doc.setFont('helvetica', 'normal');
     doc.text(`Exported on: ${formatDate(new Date().toISOString())}`, 283, 10, { align: 'right' });
@@ -238,7 +238,7 @@ const TeacherResultDashboard = () => {
         <head><title>Result - ${studentName}</title></head>
         <body style="font-family: Arial, sans-serif; padding: 24px; color: #1e293b;">
           <div style="border-bottom: 4px solid #2563eb; padding-bottom: 12px; margin-bottom: 24px;">
-            <h1 style="margin: 0; color: #2563eb;">ProctoAI-MERN</h1>
+            <h1 style="margin: 0; color: #2563eb;">Astra</h1>
             <h3 style="margin: 4px 0 0; font-weight: normal;">Exam Result Report</h3>
           </div>
           <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
@@ -270,7 +270,7 @@ const TeacherResultDashboard = () => {
             </tbody>
           </table>
           <div style="margin-top: 48px; font-size: 12px; color: #64748b;">
-            This is a system-generated report from ProctoAI-MERN.
+            This is a system-generated report from Astra.
           </div>
         </body>
       </html>`;
